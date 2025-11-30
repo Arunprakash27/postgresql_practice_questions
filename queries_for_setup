@@ -1,0 +1,30 @@
+CREATE TABLE orders (
+    order_id            BIGSERIAL PRIMARY KEY,
+    user_id       INT NOT NULL,
+    status        VARCHAR(20),
+    tags          TEXT[],
+    description   TEXT,
+    amount        NUMERIC(10,2),
+    created_at    TIMESTAMP NOT NULL
+);
+
+SELECT
+    column_name,
+    data_type,
+    is_nullable
+FROM
+    information_schema.columns
+WHERE
+    table_name = 'orders';
+
+
+-- generate huge data for testing
+INSERT INTO orders (user_id, status, tags, description, amount, created_at)
+SELECT
+    (random() * 1000)::int,
+    CASE WHEN random() > 0.7 THEN 'CANCELLED' ELSE 'ACTIVE' END,
+    ARRAY['electronics','mobile','new'],
+    'Order for electronic device',
+    round((random() * 50000)::numeric, 2),
+    NOW() - (random() * INTERVAL '365 days')
+FROM generate_series(1, 200000);

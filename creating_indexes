@@ -1,0 +1,56 @@
+-- composite column index
+CREATE INDEX idx_orders_user_amount
+ON orders(user_id, amount);
+
+EXPLAIN ANALYZE
+SELECT * FROM orders
+WHERE user_id = 101 AND amount > 5000;
+
+-- hash index
+CREATE INDEX idx_orders_user_hash
+ON orders USING HASH (user_id);
+
+-- can be used only for equality check
+EXPLAIN ANALYZE
+SELECT * FROM orders WHERE user_id = 101;
+
+-- creating index on arrays, text search
+CREATE INDEX idx_orders_tags
+ON orders USING GIN (tags);
+
+EXPLAIN ANALYZE
+SELECT * FROM orders
+WHERE tags @> ARRAY['yz'];
+
+-- creating index for full text search
+CREATE INDEX idx_orders_desc_fts
+ON orders
+USING GIN (to_tsvector('english', description));
+
+EXPLAIN ANALYZE
+SELECT * FROM orders
+WHERE to_tsvector('english', description)
+      @@ to_tsquery('english', 'electronics');
+
+-- partial index
+-- optimizing indexes for majority records
+CREATE INDEX idx_orders_active_user
+ON orders(user_id)
+WHERE status = 'ACTIVE';
+
+EXPLAIN ANALYZE
+SELECT * FROM orders
+WHERE user_id = 200 AND status = 'ACTIVE';
+
+--  using multiple indexes
+EXPLAIN ANALYZE
+SELECT * FROM orders
+WHERE
+    amount > 30000
+    AND tags @> ARRAY['electronics'];
+
+DROP INDEX idx_orders_user_amount;
+DROP INDEX idx_orders_user_hash;
+DROP INDEX idx_orders_tags;
+DROP INDEX idx_orders_desc_fts;
+DROP INDEX idx_orders_active_user;

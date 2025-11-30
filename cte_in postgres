@@ -1,0 +1,41 @@
+-- subquery
+SELECT *
+FROM orders
+WHERE user_id IN (
+    SELECT user_id
+    FROM orders
+    GROUP BY user_id
+    HAVING SUM(amount) > 50000
+);
+
+-- using CTE (looks readable modular)
+WITH premium_users AS (
+    SELECT user_id
+    FROM orders
+    GROUP BY user_id
+    HAVING SUM(amount) > 50000
+)
+SELECT *
+FROM orders
+WHERE user_id IN (SELECT user_id FROM premium_users);
+
+
+-- update using CTE
+WITH cancelled_orders AS (
+    SELECT id
+    FROM orders
+    WHERE status = 'CANCELLED'
+)
+UPDATE orders
+SET amount = 0
+WHERE id IN (SELECT id FROM cancelled_orders);
+
+-- RECURSIVE CTE
+WITH RECURSIVE numbers AS (
+    SELECT 1 AS n
+    UNION ALL
+    SELECT n + 1
+    FROM numbers
+    WHERE n < 5
+)
+SELECT * FROM numbers;

@@ -1,0 +1,77 @@
+-- creating procedure to update orders
+CREATE OR REPLACE PROCEDURE update_orders(
+    p_user_id INT
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    BEGIN
+	UPDATE orders SET status = 'DELIVERED' WHERE user_id = p_user_id;
+	COMMIT;
+	END;
+END;
+$$;
+
+-- call procedure
+CALL update_orders(352);
+
+-- creating parameterized procedures
+CREATE OR REPLACE PROCEDURE get_order_count(
+    p_user_id INT,
+    OUT total_orders INT
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    SELECT COUNT(*)
+    INTO total_orders
+    FROM orders
+    WHERE user_id = p_user_id;
+END;
+$$;
+
+CALL get_order_count(352,NULL);
+
+-- using IN OUT for return
+CREATE OR REPLACE PROCEDURE check_user_status(
+    IN p_user_id INT,
+    OUT status TEXT
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    order_count INT;
+BEGIN
+    SELECT COUNT(*) INTO order_count
+    FROM orders
+    WHERE user_id = p_user_id;
+
+    status := CASE
+        WHEN order_count = 0 THEN 'NO ORDERS'
+        WHEN order_count > 10 THEN 'VIP'
+        ELSE 'REGULAR'
+    END;
+END;
+$$;
+
+CALL check_user_status(352,NULL);
+
+-- using ROLLBACK in case of ANY exception arising during the transaction
+CREATE OR REPLACE PROCEDURE create_order_txn(
+    p_user_id INT,
+    p_amount NUMERIC
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    INSERT INTO orders(user_id, amount, status, created_at)
+    VALUES (p_user_id, p_amount, 'ACTIVE', NOW());
+
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        RAISE;
+END;
+$$;
+
+CALL create_order_txn(12,12000);

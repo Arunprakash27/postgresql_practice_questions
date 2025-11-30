@@ -1,0 +1,71 @@
+-- TO find the running total
+SELECT 
+    order_id,
+    order_date,
+    quantity * price AS sale_amount,
+    SUM(quantity * price) 
+        OVER (ORDER BY order_date) AS running_total
+FROM sales
+ORDER BY order_date;
+
+
+-- to group by that running total
+SELECT 
+    s.customer_id,
+    s.order_id,
+    s.order_date,
+    quantity * price AS sale_amount,
+    SUM(quantity * price) 
+        OVER (
+            PARTITION BY s.customer_id 
+            ORDER BY s.order_date
+        ) AS customer_running_total
+FROM sales s
+ORDER BY s.customer_id, s.order_date;
+
+-- getting running total but taking 2 records before the current one
+SELECT 
+    order_id,
+    order_date,
+    quantity * price AS sale_amount,
+    SUM(quantity * price) 
+        OVER (
+            ORDER BY order_id
+            ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+        ) AS running_total
+FROM sales
+ORDER BY order_date;
+
+-- getting running totals but 2 days before order date
+SELECT 
+    order_id,
+    order_date,
+    quantity * price AS sale_amount,
+    SUM(quantity * price) 
+        OVER (
+            ORDER BY order_date
+            RANGE BETWEEN INTERVAL '2 days' PRECEDING AND CURRENT ROW
+        ) AS running_total
+FROM sales
+ORDER BY order_date;
+
+-- Using dense rank to rank customer based on sales
+SELECT customer_id,total_sales,
+DENSE_RANK() OVER(ORDER BY total_sales DESC) as sales_rank
+FROM(
+SELECT customer_id,SUM(quantity*price)as total_sales
+FROM sales
+GROUP BY customer_id)
+ORDER BY sales_rank;
+
+
+-- assignment questions
+-- Task 3: Use a window function to calculate the average order amount for each customer
+SELECT customer_id,AVG(quantity*price)OVER(partition by customer_id) avg_amount
+FROM sales;
+
+-- Task 4: Write a query to find the top 5 customers with the highest average order amount
+SELECT customer_id,avg_amount, DENSE_RANK() OVER(ORDER BY avg_amount DESC)as rank FROM(
+SELECT customer_id,AVG(quantity*price)OVER(partition by customer_id) avg_amount
+FROM sales)
+ORDER BY rank;

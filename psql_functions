@@ -1,0 +1,148 @@
+-- creating function with parameters
+CREATE OR REPLACE FUNCTION update_order_status(
+    p_order_id BIGINT,
+    p_status   TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE orders
+    SET status = p_status
+    WHERE order_id = p_order_id;
+END;
+$$;
+
+-- invoking function
+SELECT update_order_status(101,'CANCELLED');
+
+-- function 2
+CREATE OR REPLACE FUNCTION get_total_order_amount(
+    p_user_id INT
+)
+RETURNS NUMERIC
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    total_amt NUMERIC;
+BEGIN
+    SELECT COALESCE(SUM(amount), 0)
+    INTO total_amt
+    FROM orders
+    WHERE user_id = p_user_id;
+
+    RETURN total_amt;
+END;
+$$;
+-- invoking function
+SELECT get_total_order_amount(101);
+
+
+-- function 3
+CREATE OR REPLACE FUNCTION order_summary_label(
+    p_user_id INT
+)
+RETURNS TEXT
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    total_orders INT;
+    total_amount NUMERIC;
+BEGIN
+    SELECT COUNT(*), COALESCE(SUM(amount), 0)
+    INTO total_orders, total_amount
+    FROM orders
+    WHERE user_id = p_user_id;
+
+    IF total_orders = 0 THEN
+        RETURN 'NO ORDERS';
+    ELSIF total_amount > 100000 THEN
+        RETURN 'PREMIUM CUSTOMER';
+    ELSE
+        RETURN 'REGULAR CUSTOMER';
+    END IF;
+END;
+$$;
+
+-- call function
+SELECT order_summary_label(56);
+
+-- function 4
+CREATE OR REPLACE FUNCTION get_orders_by_filter(
+    p_status TEXT DEFAULT 'ACTIVE',
+    p_min_amount NUMERIC DEFAULT 0
+)
+RETURNS INT
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    order_count INT;
+BEGIN
+    SELECT COUNT(*)
+    INTO order_count
+    FROM orders
+    WHERE status = p_status
+      AND amount >= p_min_amount;
+
+    RETURN order_count;
+END;
+$$;
+
+SELECT get_orders_by_filter();                  -- defaults
+SELECT get_orders_by_filter('CANCELLED');       -- override 1 param
+SELECT get_orders_by_filter('ACTIVE', 5000);    -- override both
+
+---  functions that returns multiple rows
+CREATE OR REPLACE FUNCTION get_user_orders(
+    p_user_id INT
+)
+RETURNS SETOF orders
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RETURN QUERY
+    SELECT *
+    FROM orders
+    WHERE user_id = p_user_id;
+END;
+$$;
+
+-- invoke a function
+SELECT * FROM get_user_orders(101);
+
+-- function get_order_risk 
+CREATE OR REPLACE FUNCTION get_order_risk(
+    p_order_id INTEGER
+)
+RETURNS TEXT
+LANGUAGE plpgsql
+AS $$
+DECLARE
+v_amount NUMERIC(10,2);
+BEGIN
+	SELECT amount INTO v_amount FROM orders WHERE order_id = p_order_id;
+    RETURN CASE
+        WHEN v_amount > 50000 THEN 'HIGH'
+        WHEN v_amount > 20000 THEN 'MEDIUM'
+        ELSE 'LOW'
+    END;
+END;
+$$;
+-- calling a function
+SELECT get_order_risk(101);
+
+-- function returning boolean
+CREATE OR REPLACE FUNCTION has_orders(
+    p_user_id INT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+AS $$
+
+    RETURN EXISTS (
+        SELECT 1 FROM orders WHERE user_id = p_user_id
+    );
+$$;
+
+-- invoking function
+SELECT has_orders(119);

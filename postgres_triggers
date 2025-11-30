@@ -1,0 +1,113 @@
+-- creating trigger functions
+CREATE OR REPLACE FUNCTION orders_audit_fn()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO orders_audit(order_id, user_id, status, operation, operation_time)
+        VALUES (NEW.order_id, NEW.user_id, NEW.status, 'INSERT', NOW());
+        RETURN NEW;
+
+    ELSIF TG_OP = 'UPDATE' THEN
+        INSERT INTO orders_audit(order_id, user_id, status, operation, operation_time)
+        VALUES (NEW.order_id, NEW.user_id, NEW.status, 'UPDATE', NOW());
+        RETURN NEW;
+
+    ELSIF TG_OP = 'DELETE' THEN
+        INSERT INTO orders_audit(order_id, user_id, status, operation, operation_time)
+        VALUES (OLD.order_id, OLD.user_id, OLD.status, 'DELETE', NOW());
+        RETURN OLD;
+    END IF;
+END;
+$$;
+
+-- binding trigger functions to triggers
+CREATE TRIGGER trg_orders_audit
+AFTER INSERT OR UPDATE OR DELETE
+ON orders
+FOR EACH ROW
+EXECUTE FUNCTION orders_audit_fn();
+
+------------------------------------------------------------------- test triggers
+SELECT * FROM orders;
+UPDATE orders SET status = 'ACTIVE' WHERE user_id = 352;
+INSERT INTO orders (order_id, user_id, status, tags, description, amount, created_at)
+VALUES (
+    200005,
+    352,
+    'CANCELLED',
+    '{"fashion"}', -- Note: PostgreSQL array literal uses quotes and brackets
+    'Birthday Kurta',
+    34008,
+    TO_DATE('27-08-2024', 'DD-MM-YYYY')
+);
+SELECT * FROM orders_audit;
+----------------------------------------------------------------------------
+
+
+-- Triggers that validate & transform data before storing
+CREATE OR REPLACE FUNCTION orders_before_insert_fn()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- Enforce uppercase status
+    NEW.status := UPPER(NEW.status);
+
+    -- Minimum amount validation
+    IF NEW.amount < 0 THEN
+        NEW.amount := 0;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_orders_before_insert
+BEFORE INSERT
+ON orders
+FOR EACH ROW
+EXECUTE FUNCTION orders_before_insert_fn();
+
+INSERT INTO orders (order_id, user_id, status, tags, description, amount, created_at)
+VALUES (
+    200006,
+    352,
+    'delivered',
+    '{"fashion"}', -- Note: PostgreSQL array literal uses quotes and brackets
+    'Birthday Kurta',
+    -153,
+    TO_DATE('27-08-2024', 'DD-MM-YYYY')
+);
+SELECT * FROM orders WHERE order_id = 200006;
+
+-- disable delete operation using triggers
+CREATE OR REPLACE FUNCTION prevent_order_delete_fn()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'DELETE operation is not allowed on orders table';
+	RETURN OLD;
+END;
+$$;
+
+CREATE TRIGGER trg_prevent_delete
+BEFORE DELETE
+ON orders
+FOR EACH ROW
+EXECUTE FUNCTION prevent_order_delete_fn();
+
+DELETE FROM orders WHERE order_id = 199999;
+
+-- conditional triggers
+CREATE TRIGGER trg_orders_audit_active
+AFTER UPDATE
+ON orders
+FOR EACH ROW
+WHEN (OLD.status = 'DELIVERED')
+EXECUTE FUNCTION orders_audit_fn();
+
+UPDATE orders SET amount = (amount+1000) WHERE user_id = 352 AND order_id = 395;
+SELECT * FROM orders_audit;
+SELECT * FROM orders WHERE user_id = 352 AND order_id = 395;
